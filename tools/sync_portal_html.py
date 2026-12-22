@@ -125,6 +125,10 @@ void PortalManager::begin() {{
 
     Serial.printf("[PORTAL] Ponto de Acesso criado: %s\\n", apSsid);
     Serial.printf("[PORTAL] Servidor de configuracao rodando em: http://%s/\\n", apIP.toString().c_str());
+
+    // Inicia pré-varredura assíncrona de redes Wi-Fi para resposta imediata na aba Matriz
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true, false);
 }}
 
 void PortalManager::update() {{
@@ -183,9 +187,14 @@ void PortalManager::handleScan() {{
 
     if (n == WIFI_SCAN_FAILED) {{
         Serial.println("[PORTAL] Iniciando scan assincrono de redes Wi-Fi...");
-        WiFi.scanNetworks(true, false);
+        int16_t startRes = WiFi.scanNetworks(true, false);
         _server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-        _server.send(202, "application/json", "{{\\"status\\":\\"scanning\\"}}");
+        if (startRes == WIFI_SCAN_FAILED) {{
+            Serial.println("[PORTAL] ERRO: Falha ao iniciar scan assincrono.");
+            _server.send(200, "application/json", "[]");
+        }} else {{
+            _server.send(202, "application/json", "{{\\"status\\":\\"scanning\\"}}");
+        }}
         return;
     }}
 

@@ -662,8 +662,8 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
                 </div>
 
                 <div class="input-group">
-                    <label for="api_key">Chave de Telemetria (X-Sensor-Key):</label>
-                    <input type="password" id="api_key" name="api_key" placeholder="Digite a chave da API" maxlength="64">
+                    <label for="api_key">Código de Pareamento (X-Sensor-Key):</label>
+                    <input type="password" id="api_key" name="api_key" placeholder="Digite o código de pareamento" maxlength="64">
                 </div>
 
                 <div class="input-group">
@@ -790,8 +790,12 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
                 const maxAttempts = 25;
 
                 function pollScan() {
-                    fetch('/scan')
+                    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    const timeoutId = controller ? setTimeout(() => controller.abort(), 2000) : null;
+
+                    fetch('/scan', controller ? { signal: controller.signal } : {})
                         .then(r => {
+                            if (timeoutId) clearTimeout(timeoutId);
                             if (r.status === 202) {
                                 if (++attempts < maxAttempts) {
                                     scanPollTimer = setTimeout(pollScan, 400);
@@ -810,6 +814,11 @@ static const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
                             finishScan();
                         })
                         .catch(err => {
+                            if (timeoutId) clearTimeout(timeoutId);
+                            if (err && err.name === 'AbortError' && ++attempts < maxAttempts) {
+                                scanPollTimer = setTimeout(pollScan, 400);
+                                return;
+                            }
                             console.warn("Scan endpoint indisponível:", err);
                             loadMockNetworks();
                             finishScan();
@@ -1052,6 +1061,10 @@ void PortalManager::begin() {
 
     Serial.printf("[PORTAL] Ponto de Acesso criado: %s\n", apSsid);
     Serial.printf("[PORTAL] Servidor de configuracao rodando em: http://%s/\n", apIP.toString().c_str());
+
+    // Inicia pré-varredura assíncrona de redes Wi-Fi para resposta imediata na aba Matriz
+    WiFi.scanDelete();
+    WiFi.scanNetworks(true, false);
 }
 
 void PortalManager::update() {
@@ -1110,9 +1123,14 @@ void PortalManager::handleScan() {
 
     if (n == WIFI_SCAN_FAILED) {
         Serial.println("[PORTAL] Iniciando scan assincrono de redes Wi-Fi...");
-        WiFi.scanNetworks(true, false);
+        int16_t startRes = WiFi.scanNetworks(true, false);
         _server.sendHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-        _server.send(202, "application/json", "{\"status\":\"scanning\"}");
+        if (startRes == WIFI_SCAN_FAILED) {
+            Serial.println("[PORTAL] ERRO: Falha ao iniciar scan assincrono.");
+            _server.send(200, "application/json", "[]");
+        } else {
+            _server.send(202, "application/json", "{\"status\":\"scanning\"}");
+        }
         return;
     }
 

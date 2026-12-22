@@ -594,8 +594,8 @@
                 </div>
 
                 <div class="input-group">
-                    <label for="api_key">Chave de Telemetria (X-Sensor-Key):</label>
-                    <input type="password" id="api_key" name="api_key" placeholder="Digite a chave da API" maxlength="64">
+                    <label for="api_key">Código de Pareamento (X-Sensor-Key):</label>
+                    <input type="password" id="api_key" name="api_key" placeholder="Digite o código de pareamento" maxlength="64">
                 </div>
 
                 <div class="input-group">
@@ -722,8 +722,12 @@
                 const maxAttempts = 25;
 
                 function pollScan() {
-                    fetch('/scan')
+                    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    const timeoutId = controller ? setTimeout(() => controller.abort(), 2000) : null;
+
+                    fetch('/scan', controller ? { signal: controller.signal } : {})
                         .then(r => {
+                            if (timeoutId) clearTimeout(timeoutId);
                             if (r.status === 202) {
                                 if (++attempts < maxAttempts) {
                                     scanPollTimer = setTimeout(pollScan, 400);
@@ -742,6 +746,11 @@
                             finishScan();
                         })
                         .catch(err => {
+                            if (timeoutId) clearTimeout(timeoutId);
+                            if (err && err.name === 'AbortError' && ++attempts < maxAttempts) {
+                                scanPollTimer = setTimeout(pollScan, 400);
+                                return;
+                            }
                             console.warn("Scan endpoint indisponível:", err);
                             loadMockNetworks();
                             finishScan();

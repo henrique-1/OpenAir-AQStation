@@ -34,6 +34,6 @@ bool SensorManager::getSensorData(SensorData &data) {
     data.poeira      = _dsm.getPoeira();
     data.timestamp   = millis();
 
-    // Retorna true se houver dados prontos para envio
-    return (data.dhtValido || data.mhzValido || data.dsmValido);
+    // Retorna true somente quando todos os sensores estiverem aquecidos e com leituras válidas
+    return hasValidReadings();
 }

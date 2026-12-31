@@ -283,6 +283,8 @@ void StateMachine::handleMatrix() {
                                     localData.umidade,
                                     localData.co2,
                                     localData.poeira);
+            } else {
+                Serial.println("[MATRIZ Local] Aguardando aquecimento/estabilizacao de todos os sensores...");
             }
         }
     }
